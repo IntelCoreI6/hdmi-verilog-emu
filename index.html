@@ -378,7 +378,7 @@ function parseMemFile(text) {
 function evalConstExpr(expr, env) {
   let e = expr.trim();
   e = e.replace(/\$clog2\s*\(/g, "clog2(");
-  e = e.replace(/(\d+)'([bdhBDH])([0-9a-fA-F_]+)/g, (_, w, base, digits) => {
+  e = e.replace(/(\d+)'s?([bdhBDH])([0-9a-fA-F_]+)/g, (_, w, base, digits) => {
     const d = digits.replace(/_/g, "");
     const b = base.toLowerCase();
     if (b === "b") return "0b" + d;
@@ -420,7 +420,7 @@ function parseParams(str, baseEnv = {}) {
 function verilogExprToJS(expr, ctx) {
   let e = expr.trim();
   // Replace Verilog literals: 10'd320, 24'hFFFFFF, 3'b001
-  e = e.replace(/(\d+)'([bdhBDH])([0-9a-fA-F_]+)/g, (_, w, base, digits) => {
+  e = e.replace(/(\d+)'s?([bdhBDH])([0-9a-fA-F_]+)/g, (_, w, base, digits) => {
     const d = digits.replace(/_/g, "");
     const b = base.toLowerCase();
     if (b === "b") return "0b" + d;
@@ -441,10 +441,12 @@ function verilogExprToJS(expr, ctx) {
     }
     return `((${name} >>> ${loN}) & ${mask})`;
   });
-  // Single bit index on non-array signals: name[bit] -> ((name >>> bit) & 1)
+  // Single bit index on non-array signals: name[bit]
   e = e.replace(/\b([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]/g, (full, name, bit) => {
     if (ctx.arrays.has(name)) return `${name}[${bit}]`;
-    return `((${name} >>> ${bit}) & 1)`;
+    const b = Number(bit);
+    if (b >= 32) return `(Math.trunc(${name} / ${2 ** b}) & 1)`;
+    return `((${name} >>> ${b}) & 1)`;
   });
   // Concatenation {a, b, ...} for known widths or 32-bit shift-pack
   // Handle common {r, g, b} <= 24'hFFFFFF or {lfsr[30:0], feedback} or {h4, h3, h2, h1, h0}
@@ -1094,12 +1096,15 @@ function createSimulator(files, memFiles, bdFiles = {}) {
           } else {
             // e.g. video_decoder_0/oP2Up -> treat as virtual keyboard input!
             const mapped = mapInputBit(port);
-            if (mapped) driver = { virtualInput: mapped };
+            if (mapped && !driver) driver = { virtualInput: mapped };
           }
         } else {
-          // Top-level port (e.g. iRst, iPushUp)
-          const mapped = mapInputBit(pstr);
-          if (mapped) driver = { virtualInput: mapped };
+          // Top-level port (e.g. iRst, iPushUp) — only if it's an INPUT (ignore output LEDs like oPushUpLED!)
+          const topDir = bdDesign.ports && bdDesign.ports[pstr] && bdDesign.ports[pstr].direction;
+          if (topDir === "I" || (!topDir && !/^o[A-Z]/.test(pstr))) {
+            const mapped = mapInputBit(pstr);
+            if (mapped && !driver) driver = { virtualInput: mapped };
+          }
         }
       }
       if (constVal !== null) {
@@ -1210,6 +1215,7 @@ function createSimulator(files, memFiles, bdFiles = {}) {
         walkSubs(inst, (sub) => {
           if ("r_CntCurr" in sub.s) sub.s.r_CntCurr = 0;
         });
+        inst.comb();
       }
       syncConns();
     } else {
@@ -1342,12 +1348,27 @@ function createSimulator(files, memFiles, bdFiles = {}) {
         }
       }
     }
-    // Trigger end-of-frame pixel (W, H) so newFrame/FrameCount pulses fire for CounterFrames
+    // Trigger end-of-frame pixel (W, H) so newFrame/FrameCount pulses fire for CounterFrames & ShowColorAtRestart
     u_pat.s[patHPort] = W;
     u_pat.s[patVPort] = H;
     u_pat.comb();
     u_pat.seq();
     u_pat.comb();
+    if (bdDesign && Object.keys(bdInsts).length > 0) {
+      for (const c of bdConns) {
+        if (bdInsts[c.srcComp] === u_pat && !pixelMods.includes(bdInsts[c.dstComp])) {
+          bdInsts[c.dstComp].s[c.dstPort] = bdInsts[c.srcComp].s[c.srcPort];
+        }
+      }
+      for (const inst of Object.values(bdInsts)) {
+        if (pixelMods.includes(inst) || inst === u_tim) continue;
+        if ("newFrame" in inst.s || "NewFrame" in inst.s) {
+          inst.comb();
+          inst.seq();
+          inst.comb();
+        }
+      }
+    }
   }
 
   resetAll();
@@ -1406,9 +1427,10 @@ async function fetchGitHubRepo(urlStr, branch) {
   if (neededPaths.length === 0) throw new Error("No game .v / .mem files found in repository.");
   log(`Selected ${neededPaths.length} game files (skipped ${allPaths.length - neededPaths.length} non-game files). Downloading...`);
 
+  const brEsc = branch.split("/").map(encodeURIComponent).join("/");
   const files = {}, memFiles = {}, bdFiles = {};
   await Promise.all(neededPaths.map(async path => {
-    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${path}`;
+    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${brEsc}/${path}`;
     const r = await fetch(rawUrl);
     if (!r.ok) throw new Error(`Failed to fetch ${path}`);
     const txt = await r.text();
