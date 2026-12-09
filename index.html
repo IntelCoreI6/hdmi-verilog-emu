@@ -249,7 +249,7 @@
     <h1 id="branchRepoTitle" style="font-size:18px;">Select Branch</h1>
     <p>Choose a branch to emulate</p>
     <div id="branchList" style="display:flex; flex-direction:column; gap:8px; max-height:320px; overflow:auto;"></div>
-    <button id="branchBackBtn">← Back</button>
+    <button id="branchBackBtn">← Main Menu</button>
   </div>
 </section>
 
@@ -259,6 +259,7 @@
     <div class="spinner"></div>
     <h1 style="font-size:18px;">Loading &amp; Compiling Verilog...</h1>
     <p id="loadingMsg">Fetching repository files...</p>
+    <button id="loadingBackBtn">← Main Menu</button>
   </div>
 </section>
 
@@ -266,7 +267,10 @@
 <section id="gameScreen" class="hidden" style="display:flex; flex-direction:column; flex:1;">
   <header>
     <h1 id="gameTitle">HDMI Verilog Emulator</h1>
-    <button id="backBtn">Change Repo</button>
+    <div style="display:flex; gap:8px;">
+      <button id="copyLinkBtn">Copy Share Link</button>
+      <button id="backBtn">← Main Menu</button>
+    </div>
   </header>
 
   <main>
@@ -1552,18 +1556,42 @@ function showScreen(name) {
   gameScreen.classList.toggle("hidden", name !== "game");
 }
 
-async function runWithLoading(label, loaderFn) {
+let loadGen = 0;
+
+function normalizeRepoUrl(repoParam) {
+  const s = repoParam.trim();
+  if (/^https?:\/\//i.test(s)) return s;
+  return `https://github.com/${s.replace(/^\/+/, "")}`;
+}
+
+function updateShareUrl(repoSlug, branch) {
+  const url = new URL(window.location.href);
+  if (repoSlug && branch) {
+    url.searchParams.set("repo", repoSlug);
+    url.searchParams.set("branch", branch);
+  } else {
+    url.searchParams.delete("repo");
+    url.searchParams.delete("branch");
+  }
+  history.replaceState(null, "", url.toString());
+}
+
+async function runWithLoading(label, loaderFn, repoSlug = null, branch = null) {
+  const myGen = ++loadGen;
   startError.classList.add("hidden");
   loadingMsg.textContent = label;
   showScreen("loading");
   await new Promise(r => setTimeout(r, 30)); // let browser paint loading screen
   try {
     const res = await loaderFn();
+    if (myGen !== loadGen) return; // cancelled via Main Menu button
     loadingMsg.textContent = "Compiling Verilog RTL to JS...";
     await new Promise(r => setTimeout(r, 20));
     startEmulator(res);
+    if (repoSlug && branch) updateShareUrl(repoSlug, branch);
     showScreen("game");
   } catch (err) {
+    if (myGen !== loadGen) return;
     showScreen("start");
     startError.textContent = err.message;
     startError.classList.remove("hidden");
@@ -1571,12 +1599,15 @@ async function runWithLoading(label, loaderFn) {
 }
 
 async function openBranchPicker(urlStr) {
+  const myGen = ++loadGen;
   startError.classList.add("hidden");
-  loadingMsg.textContent = `Fetching branches for ${urlStr.replace(/^https?:\/\/github\.com\//i, "")}...`;
+  const fullUrl = normalizeRepoUrl(urlStr);
+  loadingMsg.textContent = `Fetching branches for ${fullUrl.replace(/^https?:\/\/github\.com\//i, "")}...`;
   showScreen("loading");
   try {
-    const branches = await fetchBranches(urlStr);
-    const shortName = urlStr.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/, "");
+    const branches = await fetchBranches(fullUrl);
+    if (myGen !== loadGen) return;
+    const shortName = fullUrl.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/, "");
     branchRepoTitle.textContent = shortName;
     branchList.innerHTML = "";
     for (const b of branches) {
@@ -1585,16 +1616,24 @@ async function openBranchPicker(urlStr) {
       btn.textContent = b;
       btn.addEventListener("click", () => {
         document.getElementById("gameTitle").textContent = `${shortName} (${b})`;
-        runWithLoading(`Fetching ${shortName} (${b})...`, () => fetchGitHubRepo(urlStr, b));
+        runWithLoading(`Fetching ${shortName} (${b})...`, () => fetchGitHubRepo(fullUrl, b), shortName, b);
       });
       branchList.appendChild(btn);
     }
     showScreen("branch");
   } catch (err) {
+    if (myGen !== loadGen) return;
     showScreen("start");
     startError.textContent = err.message;
     startError.classList.remove("hidden");
   }
+}
+
+function goMainMenu() {
+  loadGen++;
+  if (animId) cancelAnimationFrame(animId);
+  updateShareUrl(null, null);
+  showScreen("start");
 }
 
 document.getElementById("toggleCustomBtn").addEventListener("click", () => {
@@ -1613,7 +1652,20 @@ document.getElementById("loadGitHubBtn").addEventListener("click", () => {
   openBranchPicker(document.getElementById("repoUrl").value);
 });
 
-document.getElementById("branchBackBtn").addEventListener("click", () => showScreen("start"));
+document.getElementById("branchBackBtn").addEventListener("click", goMainMenu);
+document.getElementById("loadingBackBtn").addEventListener("click", goMainMenu);
+document.getElementById("backBtn").addEventListener("click", goMainMenu);
+
+document.getElementById("copyLinkBtn").addEventListener("click", async () => {
+  const btn = document.getElementById("copyLinkBtn");
+  try {
+    await navigator.clipboard.writeText(window.location.href);
+    btn.textContent = "Copied!";
+    setTimeout(() => { btn.textContent = "Copy Share Link"; }, 1500);
+  } catch {
+    prompt("Copy this link:", window.location.href);
+  }
+});
 
 document.getElementById("folderInput").addEventListener("change", (e) => {
   if (!e.target.files.length) return;
@@ -1621,10 +1673,21 @@ document.getElementById("folderInput").addEventListener("change", (e) => {
   runWithLoading(`Reading ${e.target.files.length} local files...`, () => readLocalFiles(e.target.files));
 });
 
-document.getElementById("backBtn").addEventListener("click", () => {
-  if (animId) cancelAnimationFrame(animId);
-  showScreen("start");
-});
+// Auto-load from URL params: ?repo=owner/repo&branch=main
+(function initFromQuery() {
+  const params = new URLSearchParams(window.location.search);
+  const repoParam = params.get("repo");
+  const branchParam = params.get("branch");
+  if (!repoParam) return;
+  const fullUrl = normalizeRepoUrl(repoParam);
+  const shortName = fullUrl.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/, "");
+  if (branchParam) {
+    document.getElementById("gameTitle").textContent = `${shortName} (${branchParam})`;
+    runWithLoading(`Fetching ${shortName} (${branchParam})...`, () => fetchGitHubRepo(fullUrl, branchParam), shortName, branchParam);
+  } else {
+    openBranchPicker(fullUrl);
+  }
+})();
 
 resetBtn.addEventListener("click", () => { if (sim) sim.resetAll(); });
 pauseBtn.addEventListener("click", () => {
