@@ -1316,7 +1316,7 @@ function createSimulator(files, memFiles, bdFiles = {}) {
     const ovHasOverlay = u_out !== u_pat;
     const ovHPort = ovHasOverlay ? (u_out.meta.ports.find(p => /CountH/i.test(p.name))?.name || "") : "";
     const ovVPort = ovHasOverlay ? (u_out.meta.ports.find(p => /CountV/i.test(p.name))?.name || "") : "";
-    let idx = 0;
+    let idx = 0, sawNewFrame = 0;
     for (let y = 0; y < H; y++) {
       u_pat.s[patVPort] = y;
       if (ovVPort) u_out.s[ovVPort] = y;
@@ -1325,6 +1325,7 @@ function createSimulator(files, memFiles, bdFiles = {}) {
         u_pat.comb();
         u_pat.seq();
         u_pat.comb();
+        if (u_pat.s.newFrame) sawNewFrame = 1;
         if (ovHasOverlay) {
           if (ovHPort) u_out.s[ovHPort] = x;
           u_out.s.iRed = u_pat.s[patRedPort];
@@ -1348,16 +1349,17 @@ function createSimulator(files, memFiles, bdFiles = {}) {
         }
       }
     }
-    // Trigger end-of-frame pixel (W, H) so newFrame/FrameCount pulses fire for CounterFrames & ShowColorAtRestart
+    // Trigger end-of-frame pixel (W, H) and propagate newFrame to CounterFrames & ShowColorAtRestart
     u_pat.s[patHPort] = W;
     u_pat.s[patVPort] = H;
     u_pat.comb();
     u_pat.seq();
     u_pat.comb();
-    if (bdDesign && Object.keys(bdInsts).length > 0) {
+    if (u_pat.s.newFrame) sawNewFrame = 1;
+    if (bdDesign && Object.keys(bdInsts).length > 0 && sawNewFrame) {
       for (const c of bdConns) {
         if (bdInsts[c.srcComp] === u_pat && !pixelMods.includes(bdInsts[c.dstComp])) {
-          bdInsts[c.dstComp].s[c.dstPort] = bdInsts[c.srcComp].s[c.srcPort];
+          bdInsts[c.dstComp].s[c.dstPort] = (/newframe/i.test(c.srcPort) ? 1 : bdInsts[c.srcComp].s[c.srcPort]);
         }
       }
       for (const inst of Object.values(bdInsts)) {
@@ -1366,6 +1368,8 @@ function createSimulator(files, memFiles, bdFiles = {}) {
           inst.comb();
           inst.seq();
           inst.comb();
+          if ("newFrame" in inst.s) inst.s.newFrame = 0;
+          if ("NewFrame" in inst.s) inst.s.NewFrame = 0;
         }
       }
     }
