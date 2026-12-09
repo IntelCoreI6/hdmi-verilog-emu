@@ -59,6 +59,70 @@
   button:hover, label.btn:hover { filter: brightness(1.12); }
   button:disabled { opacity: 0.5; cursor: not-allowed; }
   input[type="file"] { display: none; }
+  @media (max-width: 720px) {
+    .center-screen { padding: 12px; }
+    .picker-card { padding: 18px; }
+    main { padding: 8px; gap: 10px; }
+    .screen-wrap { padding: 8px; width: 100%; }
+    header { padding: 8px 12px; flex-wrap: wrap; }
+    header h1 { font-size: 14px; }
+  }
+
+  /* Touch D-pad controls */
+  .touch-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    padding-top: 8px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  .touch-pad {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+  .touch-pad-label { font-size: 11px; font-weight: 600; margin-bottom: 2px; }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 44px);
+    grid-template-rows: repeat(2, 44px);
+    gap: 4px;
+  }
+  .tbtn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    font-size: 16px;
+    border-radius: 8px;
+    background: #21262d;
+    border: 1px solid var(--border);
+    color: var(--text);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .tbtn.active, .tbtn:active {
+    background: var(--accent);
+    color: #0d1117;
+    border-color: var(--accent);
+  }
+  .tbtn.fire {
+    width: 100%;
+    height: 38px;
+    margin-top: 4px;
+    font-size: 12px;
+    font-weight: 700;
+    background: #8b2635;
+    border-color: #b63b4d;
+  }
+  .tbtn.fire.active, .tbtn.fire:active {
+    background: var(--red);
+    color: #fff;
+  }
 
   /* Start / Picker & Loading screens */
   .center-screen {
@@ -281,9 +345,36 @@
           <span id="lockBadge" class="badge">NO PROJECT</span>
           <span id="fpsText" style="margin-left:8px;">0.0 fps</span>
         </div>
-        <div style="display:flex; gap:8px;">
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button id="touchToggleBtn">Touch Pad</button>
           <button id="resetBtn" disabled>Reset (R)</button>
           <button id="pauseBtn" disabled>Pause</button>
+        </div>
+      </div>
+      <div id="touchControls" class="touch-controls hidden">
+        <div class="touch-pad">
+          <div class="touch-pad-label" style="color:#f0f;">Player 1</div>
+          <div class="dpad">
+            <div></div>
+            <button class="tbtn" data-code="KeyZ">▲</button>
+            <div></div>
+            <button class="tbtn" data-code="KeyQ">◀</button>
+            <button class="tbtn" data-code="KeyS">▼</button>
+            <button class="tbtn" data-code="KeyD">▶</button>
+          </div>
+          <button class="tbtn fire" data-code="Space">FIRE</button>
+        </div>
+        <div class="touch-pad">
+          <div class="touch-pad-label" style="color:#3fb950;">Player 2</div>
+          <div class="dpad">
+            <div></div>
+            <button class="tbtn" data-code="ArrowUp">▲</button>
+            <div></div>
+            <button class="tbtn" data-code="ArrowLeft">◀</button>
+            <button class="tbtn" data-code="ArrowDown">▼</button>
+            <button class="tbtn" data-code="ArrowRight">▶</button>
+          </div>
+          <button class="tbtn fire" data-code="ControlRight">FIRE</button>
         </div>
       </div>
     </div>
@@ -1694,6 +1785,36 @@ pauseBtn.addEventListener("click", () => {
   paused = !paused;
   pauseBtn.textContent = paused ? "Resume" : "Pause";
 });
+
+// Mobile touch controls (auto-enabled on touch devices, toggleable anywhere)
+const touchControlsEl = document.getElementById("touchControls");
+const touchToggleBtn = document.getElementById("touchToggleBtn");
+const isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0) ||
+  (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+if (isTouchDevice) touchControlsEl.classList.remove("hidden");
+
+touchToggleBtn.addEventListener("click", () => {
+  touchControlsEl.classList.toggle("hidden");
+});
+
+for (const btn of document.querySelectorAll(".tbtn[data-code]")) {
+  const code = btn.dataset.code;
+  const press = (e) => {
+    e.preventDefault();
+    keysDown.add(code);
+    btn.classList.add("active");
+  };
+  const release = (e) => {
+    e.preventDefault();
+    keysDown.delete(code);
+    btn.classList.remove("active");
+  };
+  btn.addEventListener("pointerdown", press);
+  btn.addEventListener("pointerup", release);
+  btn.addEventListener("pointercancel", release);
+  btn.addEventListener("pointerleave", release);
+  btn.addEventListener("contextmenu", (e) => e.preventDefault());
+}
 </script>
 </body>
 </html>
