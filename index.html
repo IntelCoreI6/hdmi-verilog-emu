@@ -1,0 +1,1610 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>HDMI Verilog Game Emulator (Browser / GitHub Pages)</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --green: #3fb950;
+    --red: #f85149;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+  }
+  .hidden { display: none !important; }
+  input[type="text"] {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 12px;
+    font-size: 14px;
+    width: 100%;
+  }
+  button, label.btn {
+    background: #21262d;
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 9px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  button.primary {
+    background: #238636;
+    border-color: #2ea043;
+    color: #fff;
+    font-size: 15px;
+    padding: 12px 18px;
+  }
+  button:hover, label.btn:hover { filter: brightness(1.12); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  input[type="file"] { display: none; }
+
+  /* Start / Picker & Loading screens */
+  .center-screen {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .picker-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 28px;
+    width: 480px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    text-align: center;
+  }
+  .picker-card h1 { margin: 0; font-size: 22px; }
+  .picker-card p { margin: 0; color: var(--muted); font-size: 13px; }
+  .custom-box {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .spinner {
+    width: 38px;
+    height: 38px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Game screen */
+  header {
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  main {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 16px 20px;
+    flex: 1;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .screen-wrap {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  canvas {
+    background: #000;
+    width: 640px;
+    max-width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    image-rendering: pixelated;
+    border: 1px solid #222;
+    border-radius: 4px;
+  }
+  .status-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .badge {
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 11px;
+    background: #21262d;
+    color: var(--muted);
+  }
+  .badge.ok { background: rgba(63, 185, 80, 0.15); color: var(--green); }
+  .badge.err { background: rgba(248, 81, 73, 0.15); color: var(--red); }
+
+  .sidebar {
+    width: 340px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+    font-size: 13px;
+  }
+  .card h2 {
+    margin: 0 0 8px 0;
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .controls-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .kbd {
+    display: inline-block;
+    padding: 1px 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg);
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+  }
+  pre#log {
+    margin: 0;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px;
+    font-size: 11px;
+    font-family: ui-monospace, Consolas, monospace;
+    max-height: 280px;
+    overflow: auto;
+    white-space: pre-wrap;
+    color: #c9d1d9;
+  }
+</style>
+</head>
+<body>
+
+<!-- 1. Start Screen (Repo Picker) -->
+<section id="startScreen" class="center-screen">
+  <div class="picker-card">
+    <h1>HDMI Verilog Emulator</h1>
+    <p>Runs your FPGA Verilog directly in the browser (no server).</p>
+
+    <div style="display:flex; flex-direction:column; gap:8px;">
+      <button id="loadDefaultBtn" class="primary">
+        IntelCoreI6/Labo_5_assignment
+      </button>
+      <button id="loadJappieBtn" class="primary" style="background:#1f6feb; border-color:#388bfd;">
+        jappie-33/DDC-game
+      </button>
+    </div>
+
+    <button id="toggleCustomBtn">+ Add your own repo</button>
+
+    <div id="customBox" class="custom-box hidden">
+      <input id="repoUrl" type="text" placeholder="https://github.com/owner/repo" value="https://github.com/IntelCoreI6/Labo_5_assignment" />
+      <button id="loadGitHubBtn" class="primary" style="padding:9px 12px; font-size:13px;">Choose Branch →</button>
+      <label class="btn" style="width:100%;">
+        Or Load Local Folder (offline / private repo)
+        <input id="folderInput" type="file" webkitdirectory multiple />
+      </label>
+    </div>
+
+    <div id="startError" style="color:var(--red); font-size:12px;" class="hidden"></div>
+  </div>
+</section>
+
+<!-- 2. Branch Picker Screen -->
+<section id="branchScreen" class="center-screen hidden">
+  <div class="picker-card">
+    <h1 id="branchRepoTitle" style="font-size:18px;">Select Branch</h1>
+    <p>Choose a branch to emulate</p>
+    <div id="branchList" style="display:flex; flex-direction:column; gap:8px; max-height:320px; overflow:auto;"></div>
+    <button id="branchBackBtn">← Back</button>
+  </div>
+</section>
+
+<!-- 3. Loading Screen -->
+<section id="loadingScreen" class="center-screen hidden">
+  <div class="picker-card">
+    <div class="spinner"></div>
+    <h1 style="font-size:18px;">Loading &amp; Compiling Verilog...</h1>
+    <p id="loadingMsg">Fetching repository files...</p>
+  </div>
+</section>
+
+<!-- 3. Game Screen -->
+<section id="gameScreen" class="hidden" style="display:flex; flex-direction:column; flex:1;">
+  <header>
+    <h1 id="gameTitle">HDMI Verilog Emulator</h1>
+    <button id="backBtn">Change Repo</button>
+  </header>
+
+  <main>
+    <div class="screen-wrap">
+      <canvas id="screen" width="640" height="480"></canvas>
+      <div class="status-bar">
+        <div>
+          <span id="lockBadge" class="badge">NO PROJECT</span>
+          <span id="fpsText" style="margin-left:8px;">0.0 fps</span>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button id="resetBtn" disabled>Reset (R)</button>
+          <button id="pauseBtn" disabled>Pause</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="sidebar">
+      <div class="card">
+        <h2>Controls</h2>
+        <div class="controls-grid">
+          <div>
+            <strong style="color:#f0f;">Player 1</strong><br />
+            <span class="kbd">Z</span>/<span class="kbd">W</span> Aim Up<br />
+            <span class="kbd">S</span> Aim Down<br />
+            <span class="kbd">Q</span>/<span class="kbd">A</span> Move Left<br />
+            <span class="kbd">D</span> Move Right<br />
+            <span class="kbd">Space</span> Shoot
+          </div>
+          <div>
+            <strong style="color:#3fb950;">Player 2</strong><br />
+            <span class="kbd">↑</span> Aim Up<br />
+            <span class="kbd">↓</span> Aim Down<br />
+            <span class="kbd">←</span> Move Left<br />
+            <span class="kbd">→</span> Move Right<br />
+            <span class="kbd">RCtrl</span>/<span class="kbd">Enter</span> Shoot
+          </div>
+        </div>
+        <div style="margin-top:8px; color:var(--muted); font-size:12px;">
+          Press <span class="kbd">R</span> to reset &amp; generate new terrain.
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Compiler &amp; Emulation Log</h2>
+        <pre id="log"></pre>
+      </div>
+    </div>
+  </main>
+</section>
+
+<script>
+// ============================================================================
+// Lightweight Verilog-to-JS JIT Compiler & 640x480 HDMI Game Emulator
+// Runs 100% client-side (GitHub Pages compatible, zero backend).
+// ============================================================================
+
+const logEl = document.getElementById("log");
+function log(msg) {
+  logEl.textContent += "\n" + msg;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function clearLog(msg) {
+  logEl.textContent = msg;
+}
+
+// --- 1. Verilog Preprocessing & Module Parsing ---
+
+function stripCommentsAndDirectives(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/\/\/[^\n]*/g, "")
+    .replace(/`[^\n]*/g, "");
+}
+
+function splitModules(files) {
+  const modules = {};
+  for (const [fname, raw] of Object.entries(files)) {
+    if (!/\.(v|sv)$/i.test(fname)) continue;
+    if (/_TB|_tb|testbench/i.test(fname)) continue;
+    const clean = stripCommentsAndDirectives(raw);
+    const re = /\bmodule\s+(\w+)\s*(?:#\s*\(([\s\S]*?)\))?\s*\(([\s\S]*?)\)\s*;([\s\S]*?)\bendmodule\b/g;
+    let m;
+    while ((m = re.exec(clean)) !== null) {
+      modules[m[1]] = {
+        name: m[1],
+        file: fname,
+        paramStr: m[2] || "",
+        portStr: m[3] || "",
+        body: m[4] || "",
+      };
+    }
+  }
+  return modules;
+}
+
+function parseMemFile(text) {
+  const vals = [];
+  for (const line of text.split(/\r?\n/)) {
+    const clean = line.replace(/\/\/.*$/, "").trim();
+    if (!clean) continue;
+    for (const tok of clean.split(/\s+/)) {
+      if (tok) vals.push(parseInt(tok, 16) || 0);
+    }
+  }
+  return vals;
+}
+
+function evalConstExpr(expr, env) {
+  let e = expr.trim();
+  e = e.replace(/\$clog2\s*\(/g, "clog2(");
+  e = e.replace(/(\d+)'([bdhBDH])([0-9a-fA-F_]+)/g, (_, w, base, digits) => {
+    const d = digits.replace(/_/g, "");
+    const b = base.toLowerCase();
+    if (b === "b") return "0b" + d;
+    if (b === "h") return "0x" + d;
+    return String(parseInt(d, 10));
+  });
+  e = e.replace(/(\d)_(\d)/g, "$1$2");
+  if (e.startsWith("{") && e.endsWith("}")) {
+    const parts = e.slice(1, -1).split(",").map(p => evalConstExpr(p, env));
+    if (parts.length === 5 && parts.every(v => v !== null)) {
+      return (((((parts[0] & 127) * 128 + (parts[1] & 127)) * 128 + (parts[2] & 127)) * 128 + (parts[3] & 127)) * 128) + (parts[4] & 127);
+    }
+    return 0;
+  }
+  try {
+    const clog2 = (n) => (n > 1 ? Math.ceil(Math.log2(n)) : 1);
+    const keys = Object.keys(env);
+    const vals = Object.values(env);
+    const fn = new Function("clog2", ...keys, `return Math.trunc(${e});`);
+    return fn(clog2, ...vals);
+  } catch {
+    return null;
+  }
+}
+
+function parseParams(str, baseEnv = {}) {
+  const env = { ...baseEnv };
+  const re = /\b(?:parameter|localparam)\s+(?:\[[^\]]+\]\s*)?(\w+)\s*=\s*([^,;)]+)/g;
+  let m;
+  while ((m = re.exec(str)) !== null) {
+    const v = evalConstExpr(m[2], env);
+    if (v !== null && !Number.isNaN(v)) env[m[1]] = v;
+  }
+  return env;
+}
+
+// --- 2. Verilog Expression & Statement Transpiler to JS ---
+
+function verilogExprToJS(expr, ctx) {
+  let e = expr.trim();
+  // Replace Verilog literals: 10'd320, 24'hFFFFFF, 3'b001
+  e = e.replace(/(\d+)'([bdhBDH])([0-9a-fA-F_]+)/g, (_, w, base, digits) => {
+    const d = digits.replace(/_/g, "");
+    const b = base.toLowerCase();
+    if (b === "b") return "0b" + d;
+    if (b === "h") return "0x" + d;
+    return String(parseInt(d, 10));
+  });
+  // Numeric underscores
+  e = e.replace(/(\d)_(\d)/g, "$1$2");
+  // $clog2
+  e = e.replace(/\$clog2\s*\(/g, "clog2(");
+  // Bit slices: name[hi:lo] -> handle >31-bit offsets cleanly using division by 2**lo
+  e = e.replace(/\b([A-Za-z_]\w*)\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]/g, (_, name, hi, lo) => {
+    const loN = Number(lo), hiN = Number(hi);
+    const width = hiN - loN + 1;
+    const mask = width >= 31 ? 0x7fffffff : ((1 << width) - 1);
+    if (hiN >= 32) {
+      return `(Math.trunc(${name} / ${2 ** loN}) & ${mask})`;
+    }
+    return `((${name} >>> ${loN}) & ${mask})`;
+  });
+  // Single bit index on non-array signals: name[bit] -> ((name >>> bit) & 1)
+  e = e.replace(/\b([A-Za-z_]\w*)\s*\[\s*(\d+)\s*\]/g, (full, name, bit) => {
+    if (ctx.arrays.has(name)) return `${name}[${bit}]`;
+    return `((${name} >>> ${bit}) & 1)`;
+  });
+  // Concatenation {a, b, ...} for known widths or 32-bit shift-pack
+  // Handle common {r, g, b} <= 24'hFFFFFF or {lfsr[30:0], feedback} or {h4, h3, h2, h1, h0}
+  e = e.replace(/\{([^{}]+)\}/g, (full, inner) => {
+    const parts = inner.split(",").map(s => s.trim());
+    if (parts.length === 2 && /lfsr/.test(parts[0])) {
+      return `(((${parts[0]}) << 1) | (${parts[1]} & 1))`;
+    }
+    if (parts.length === 5) {
+      // 7-bit packed terrain heights {h4, h3, h2, h1, h0} -> BigInt or 35-bit?
+      // Use BigInt only if needed, or pack into JS BigInt? Wait: 35 bits > 32-bit!
+      return `pack5_7(${parts.join(", ")})`;
+    }
+    if (parts.length === 3) {
+      return `(((${parts[0]} & 255) << 16) | ((${parts[1]} & 255) << 8) | (${parts[2]} & 255))`;
+    }
+    return `(${parts.join(" | ")})`;
+  });
+  // Integer division truncation: a / b -> Math.trunc(a / b) for non-constant divisions
+  // Note: JS `/` is float! Replace `/` with `idiv` helper or `| 0` where safe.
+  // Safer: wrap `/` binary ops by using `| 0`? No, `100 / 4` in `(x / 4)` -> `((x) / 4 | 0)`.
+  // We'll do a simple token-aware pass or post-process:
+  e = replaceDivWithTrunc(e);
+  return e;
+}
+
+function replaceDivWithTrunc(e) {
+  // Balanced-paren division wrapper: LEFT / RIGHT -> Math.trunc((LEFT) / (RIGHT))
+  let i = 0;
+  while (i < e.length) {
+    if (e[i] === "/") {
+      // Find left operand
+      let lEnd = i - 1;
+      while (lEnd >= 0 && /\s/.test(e[lEnd])) lEnd--;
+      let lStart = lEnd;
+      if (lEnd >= 0 && e[lEnd] === ")") {
+        let d = 1; lStart--;
+        while (lStart >= 0 && d > 0) {
+          if (e[lStart] === ")") d++;
+          else if (e[lStart] === "(") d--;
+          lStart--;
+        }
+        lStart++;
+      } else {
+        while (lStart >= 0 && /[A-Za-z0-9_.]/.test(e[lStart])) lStart--;
+        lStart++;
+      }
+      // Find right operand
+      let rStart = i + 1;
+      while (rStart < e.length && /\s/.test(e[rStart])) rStart++;
+      let rEnd = rStart;
+      if (rStart < e.length && e[rStart] === "(") {
+        let d = 1; rEnd++;
+        while (rEnd < e.length && d > 0) {
+          if (e[rEnd] === "(") d++;
+          else if (e[rEnd] === ")") d--;
+          rEnd++;
+        }
+        rEnd--;
+      } else {
+        while (rEnd < e.length && /[A-Za-z0-9_.]/.test(e[rEnd])) rEnd++;
+        rEnd--;
+      }
+      if (lStart <= lEnd && rStart <= rEnd) {
+        const left = e.slice(lStart, lEnd + 1);
+        const right = e.slice(rStart, rEnd + 1);
+        const rep = `Math.trunc((${left}) / (${right}))`;
+        e = e.slice(0, lStart) + rep + e.slice(rEnd + 1);
+        i = lStart + rep.length;
+        continue;
+      }
+    }
+    i++;
+  }
+  return e;
+}
+
+function parseStatementsToJS(body, ctx, isSeq) {
+  // Tokenize Verilog procedural block into JS
+  let s = body.trim();
+  const lines = [];
+  let i = 0;
+
+  function skipWs() {
+    while (i < s.length && /\s/.test(s[i])) i++;
+  }
+  function matchWord(w) {
+    skipWs();
+    const re = new RegExp("^" + w + "\\b");
+    if (re.test(s.slice(i))) {
+      i += w.length;
+      return true;
+    }
+    return false;
+  }
+  function readParen() {
+    skipWs();
+    if (s[i] !== "(") return "";
+    let depth = 0, start = i + 1;
+    while (i < s.length) {
+      if (s[i] === "(") depth++;
+      else if (s[i] === ")") {
+        depth--;
+        if (depth === 0) {
+          const inner = s.slice(start, i);
+          i++;
+          return inner;
+        }
+      }
+      i++;
+    }
+    return s.slice(start);
+  }
+  function readStmt() {
+    skipWs();
+    if (i >= s.length) return "";
+    if (matchWord("begin")) {
+      const out = ["{"];
+      while (i < s.length) {
+        skipWs();
+        if (matchWord("end")) {
+          out.push("}");
+          return out.join("\n");
+        }
+        const st = readStmt();
+        if (st) out.push(st);
+        else i++;
+      }
+      out.push("}");
+      return out.join("\n");
+    }
+    if (matchWord("if")) {
+      const cond = verilogExprToJS(readParen(), ctx);
+      const thenBr = readStmt();
+      let res = `if (${cond}) ${thenBr}`;
+      skipWs();
+      if (matchWord("else")) {
+        const elseBr = readStmt();
+        res += ` else ${elseBr}`;
+      }
+      return res;
+    }
+    if (matchWord("case")) {
+      const sel = verilogExprToJS(readParen(), ctx);
+      const out = [`switch (${sel}) {`];
+      while (i < s.length) {
+        skipWs();
+        if (matchWord("endcase")) {
+          out.push("}");
+          return out.join("\n");
+        }
+        if (matchWord("default")) {
+          skipWs();
+          if (s[i] === ":") i++;
+          const st = readStmt();
+          out.push(`default: ${st} break;`);
+        } else {
+          const colon = s.indexOf(":", i);
+          if (colon === -1) break;
+          const lblRaw = s.slice(i, colon);
+          i = colon + 1;
+          const st = readStmt();
+          const lbls = lblRaw.split(",").map(l => `case ${verilogExprToJS(l, ctx)}:`).join(" ");
+          out.push(`${lbls} ${st} break;`);
+        }
+      }
+      out.push("}");
+      return out.join("\n");
+    }
+    // Simple statement up to ';'
+    const semi = s.indexOf(";", i);
+    if (semi === -1) {
+      i = s.length;
+      return "";
+    }
+    const rawStmt = s.slice(i, semi).trim();
+    i = semi + 1;
+    if (!rawStmt) return "";
+
+    // Multi-target concat assignment: {r_oRed, r_oGreen, r_oBlue} <= 24'hFFFFFF
+    let m = rawStmt.match(/^\{([^}]+)\}\s*(<=|=)\s*(.+)$/s);
+    if (m) {
+      const targets = m[1].split(",").map(x => x.trim());
+      const val = verilogExprToJS(m[3], ctx);
+      const prefix = isSeq && m[2] === "<=" ? "_n_" : "";
+      if (isSeq && m[2] === "<=") targets.forEach(t => ctx.nbTargets.add(t));
+      if (targets.length === 3) {
+        return `{ const _v = ${val}; ${prefix}${targets[0]} = (_v >>> 16) & 255; ${prefix}${targets[1]} = (_v >>> 8) & 255; ${prefix}${targets[2]} = _v & 255; }`;
+      }
+    }
+
+    m = rawStmt.match(/^(\w+)\s*(<=|=)\s*(.+)$/s);
+    if (m) {
+      const lhs = m[1];
+      const op = m[2];
+      let rhs = verilogExprToJS(m[3], ctx);
+      if (ctx.widthMask[lhs] !== undefined) {
+        const wm = ctx.widthMask[lhs];
+        if (ctx.signedVars.has(lhs)) {
+          const sh = 32 - wm.bits;
+          rhs = `(((${rhs}) << ${sh}) >> ${sh})`;
+        } else if (wm.bits <= 31) {
+          rhs = `((${rhs}) & ${wm.mask})`;
+        } else if (wm.bits === 32) {
+          rhs = `((${rhs}) >>> 0)`;
+        }
+      }
+      const prefix = isSeq && op === "<=" ? "_n_" : "";
+      if (isSeq && op === "<=") ctx.nbTargets.add(lhs);
+      return `${prefix}${lhs} = ${rhs};`;
+    }
+    return "";
+  }
+
+  while (i < s.length) {
+    skipWs();
+    if (i >= s.length) break;
+    const st = readStmt();
+    if (st) lines.push(st);
+    else i++;
+  }
+  return lines.join("\n");
+}
+
+// --- 3. Compile a Verilog Module into a JS Class ---
+
+function splitTopLevelCommas(str) {
+  const out = [];
+  let buf = "", depth = 0;
+  for (const ch of str) {
+    if (ch === "(" || ch === "{" || ch === "[") depth++;
+    else if (ch === ")" || ch === "}" || ch === "]") depth--;
+    if (ch === "," && depth === 0) { out.push(buf); buf = ""; }
+    else buf += ch;
+  }
+  if (buf.trim()) out.push(buf);
+  return out;
+}
+
+function compileModule(modDef, allModules, memData, paramOverrides = {}) {
+  const env = parseParams(modDef.paramStr, {});
+  Object.assign(env, paramOverrides);
+  Object.assign(env, parseParams(modDef.body, env));
+
+  const body = modDef.body;
+  const ports = [];
+  const regs = {};
+  const wires = {};
+  const arrays = new Set();
+  const signedVars = new Set();
+  const widthMask = {};
+  const memInits = [];
+
+  function recordWidth(name, msbStr, lsbStr, isSigned) {
+    if (isSigned) signedVars.add(name);
+    if (msbStr === undefined) {
+      widthMask[name] = { bits: 1, mask: 1 };
+      return 1;
+    }
+    const msb = evalConstExpr(msbStr, env);
+    const lsb = evalConstExpr(lsbStr, env);
+    const bits = Math.max(1, (msb ?? 0) - (lsb ?? 0) + 1);
+    widthMask[name] = { bits, mask: bits >= 31 ? 0x7fffffff : ((1 << bits) - 1) };
+    return bits;
+  }
+
+  // Parse ports from header (split commas outside braces/parens)
+  const portDecls = [];
+  let pBuf = "", pDepth = 0;
+  for (const ch of modDef.portStr) {
+    if (ch === "(" || ch === "{" || ch === "[") pDepth++;
+    else if (ch === ")" || ch === "}" || ch === "]") pDepth--;
+    if (ch === "," && pDepth === 0) { portDecls.push(pBuf); pBuf = ""; }
+    else pBuf += ch;
+  }
+  if (pBuf.trim()) portDecls.push(pBuf);
+  let lastDir = "input", lastKind = "wire", lastSigned = false, lastMsb = undefined, lastLsb = undefined;
+  for (const decl of portDecls) {
+    const d = decl.trim();
+    const m = d.match(/^(?:(input|output|inout)\b\s*)?(?:(wire|reg)\b\s*)?(?:(signed)\b\s*)?(?:\[\s*([^:\]]+)\s*:\s*([^\]]+)\s*\]\s*)?(\w+)(?:\s*=\s*(.+))?$/);
+    if (m) {
+      if (m[1] || m[2] || m[3] || m[4] !== undefined) {
+        lastDir = m[1] || lastDir;
+        lastKind = m[2] || "wire";
+        lastSigned = !!m[3];
+        lastMsb = m[4];
+        lastLsb = m[5];
+      }
+      const name = m[6];
+      recordWidth(name, lastMsb, lastLsb, lastSigned);
+      const bits = widthMask[name].bits;
+      ports.push({ dir: lastDir, kind: lastKind, name, bits });
+      if (lastKind === "reg") {
+        let initVal = 0;
+        if (m[7]) {
+          const v = evalConstExpr(m[7], env);
+          if (v !== null) initVal = v;
+        }
+        regs[name] = initVal;
+      } else {
+        wires[name] = 0;
+      }
+    }
+  }
+
+  // Parse reg/wire declarations in body (handles `reg[2:0] x` without space)
+  const declRe = /\b(reg|wire)\b\s*(?:(signed)\b\s*)?(?:\[\s*([^:\]]+)\s*:\s*([^\]]+)\s*\]\s*)?([^;]+);/g;
+  let dm;
+  while ((dm = declRe.exec(body)) !== null) {
+    const kind = dm[1];
+    const isSig = !!dm[2];
+    const msb = dm[3], lsb = dm[4];
+    const rest = dm[5];
+    // Check 2D array: name [0:180]
+    const arrM = rest.match(/^\s*(\w+)\s*\[\s*(\d+)\s*:\s*(\d+)\s*\]\s*$/);
+    if (arrM) {
+      arrays.add(arrM[1]);
+      regs[arrM[1]] = new Array(Number(arrM[3]) + 1).fill(0);
+      continue;
+    }
+    for (const item of splitTopLevelCommas(rest)) {
+      const im = item.trim().match(/^(\w+)(?:\s*=\s*(.+))?$/s);
+      if (!im) continue;
+      const name = im[1];
+      recordWidth(name, msb, lsb, isSig);
+      if (kind === "reg") {
+        let initVal = 0;
+        if (im[2]) {
+          const v = evalConstExpr(im[2], env);
+          if (v !== null) initVal = v;
+        }
+        regs[name] = initVal;
+      } else {
+        wires[name] = 0;
+        if (im[2]) {
+          // wire x = expr;
+          wires[name + "__assign"] = im[2];
+        }
+      }
+    }
+  }
+
+  // Parse $readmemh
+  const rmRe = /\$readmemh\s*\(\s*"([^"]+)"\s*,\s*(\w+)\s*\)\s*;/g;
+  let rm;
+  while ((rm = rmRe.exec(body)) !== null) {
+    memInits.push({ file: rm[1], target: rm[2], isSigned: true });
+  }
+
+  // Parse functions (both ANSI `function [w] name(input ...);` and non-ANSI `function [w] name; input ...;`)
+  const funcs = {};
+  const fnRe = /\bfunction\s+(?:automatic\s+)?(?:(signed)\s+)?(?:\[\s*([^:\]]+)\s*:\s*([^\]]+)\s*\]\s*)?(\w+)\s*(?:\(([\s\S]*?)\))?\s*;([\s\S]*?)\bendfunction\b/g;
+  let fm;
+  while ((fm = fnRe.exec(body)) !== null) {
+    const fnName = fm[4];
+    const ansiArgs = fm[5] || "";
+    const fnBody = fm[6];
+    const inputs = [];
+    const locals = [];
+    if (ansiArgs.trim()) {
+      for (const arg of ansiArgs.split(",")) {
+        const am2 = arg.trim().match(/(\w+)$/);
+        if (am2) inputs.push(am2[1]);
+      }
+    }
+    let bodyAfterDecls = fnBody;
+    bodyAfterDecls = bodyAfterDecls.replace(/\binput\s+(?:signed\s+)?(?:\[[^\]]+\]\s*)?([^;]+);/g, (_, names) => {
+      for (const n of names.split(",")) inputs.push(n.trim());
+      return "";
+    });
+    bodyAfterDecls = bodyAfterDecls.replace(/\b(?:integer|reg)\s+(?:signed\s+)?(?:\[[^\]]+\]\s*)?([^;]+);/g, (_, names) => {
+      for (const n of names.split(",")) locals.push(n.trim());
+      return "";
+    });
+    const ctx = { arrays, signedVars, widthMask, nbTargets: new Set() };
+    const jsBody = parseStatementsToJS(bodyAfterDecls, ctx, false);
+    const localDecl = locals.length ? `let ${locals.join(" = 0, ")} = 0;` : "";
+    funcs[fnName] = `function ${fnName}(${inputs.join(", ")}) {\nlet ${fnName} = 0;\n${localDecl}\n${jsBody}\nreturn ${fnName};\n}`;
+  }
+
+  // Parse continuous assigns
+  const assigns = [];
+  for (const [k, v] of Object.entries(wires)) {
+    if (k.endsWith("__assign")) {
+      assigns.push({ lhs: k.replace(/__assign$/, ""), rhs: v });
+    }
+  }
+  const asRe = /\bassign\s+(\w+)\s*=\s*([^;]+);/g;
+  let am;
+  while ((am = asRe.exec(body)) !== null) {
+    assigns.push({ lhs: am[1], rhs: am[2] });
+  }
+
+  // Parse submodule instances (handles nested parens in #(...) and port list)
+  const subInsts = [];
+  const instRe = /\b(\w+)\s*(?:#\s*\(((?:[^()]|\([^()]*\))*)\))?\s+(\w+)\s*\(((?:[^()]|\([^()]*\))*)\)\s*;/g;
+  let im;
+  while ((im = instRe.exec(body)) !== null) {
+    const modType = im[1];
+    if (!allModules[modType]) continue;
+    const pOverrides = {};
+    if (im[2]) {
+      const poRe = /\.(\w+)\s*\(\s*([^)]+)\s*\)/g;
+      let pm;
+      while ((pm = poRe.exec(im[2])) !== null) {
+        const v = evalConstExpr(pm[2], env);
+        if (v !== null) pOverrides[pm[1]] = v;
+      }
+    }
+    const conns = [];
+    const cRe = /\.(\w+)\s*\(\s*([^)]*)\s*\)/g;
+    let cm;
+    while ((cm = cRe.exec(im[4])) !== null) {
+      conns.push({ port: cm[1], sig: cm[2].trim() });
+    }
+    subInsts.push({ modType, instName: im[3], pOverrides, conns });
+  }
+
+  // Parse always blocks (always @(...), always_comb, always_ff @(...))
+  const combBlocks = [];
+  const seqBlocks = [];
+  let idx = 0;
+  while (true) {
+    const mAl = /\b(always_comb|always_ff\s*@\s*\([^)]+\)|always\s*@\s*\([^)]+\))/.exec(body.slice(idx));
+    if (!mAl) break;
+    const pos = idx + mAl.index;
+    const hdr = mAl[1];
+    const isSeq = /posedge|negedge/i.test(hdr);
+    let p = pos + hdr.length;
+    while (p < body.length && /\s/.test(body[p])) p++;
+    let blk = "";
+    if (/^begin\b/.test(body.slice(p))) {
+      let depth = 0, start = p;
+      while (p < body.length) {
+        if (/\bbegin\b/.test(body.slice(p, p + 6)) && (p === 0 || !/\w/.test(body[p - 1]))) {
+          depth++; p += 5;
+        } else if (/\bend\b/.test(body.slice(p, p + 4)) && (p === 0 || !/\w/.test(body[p - 1]))) {
+          depth--; p += 3;
+          if (depth === 0) { blk = body.slice(start, p); break; }
+        } else p++;
+      }
+    } else {
+      const semi = body.indexOf(";", p);
+      blk = semi === -1 ? "" : body.slice(p, semi + 1);
+      p = semi === -1 ? body.length : semi + 1;
+    }
+    idx = p;
+    const ctx = { arrays, signedVars, widthMask, nbTargets: new Set() };
+    const js = parseStatementsToJS(blk, ctx, isSeq);
+    if (isSeq) seqBlocks.push({ js, nbTargets: [...ctx.nbTargets] });
+    else combBlocks.push(js);
+  }
+
+  return {
+    name: modDef.name,
+    env, ports, regs, wires, arrays, signedVars, widthMask,
+    memInits, funcs, assigns, subInsts, combBlocks, seqBlocks
+  };
+}
+
+// --- 4. Instantiate & Compile Simulator Runtime ---
+
+function createSimulator(files, memFiles, bdFiles = {}) {
+  const allModules = splitModules(files);
+  const memData = {};
+  for (const [k, v] of Object.entries(memFiles)) {
+    const base = k.split("/").pop();
+    memData[base] = parseMemFile(v);
+  }
+
+  // Parse design_1.bd if provided
+  let bdDesign = null;
+  for (const rawBd of Object.values(bdFiles)) {
+    try {
+      const parsed = JSON.parse(rawBd);
+      if (parsed && parsed.design && parsed.design.components && parsed.design.nets) {
+        bdDesign = parsed.design;
+        break;
+      }
+    } catch {}
+  }
+
+  const timMod = allModules["video_timings"] || allModules["Video_timings"] ||
+    Object.values(allModules).find(m => /\boHS\b|\boHSync\b/i.test(m.portStr) && /\boCountH\b/i.test(m.portStr));
+  const patMod = allModules["video_pattern"] || allModules["Video_pattern"] ||
+    Object.values(allModules).find(m => /\b(oRed|oR)\b/i.test(m.portStr) && /\b(oActive|oVDE|oDE)\b/i.test(m.portStr));
+  const fsmMod = allModules["shapeFSM"] ||
+    Object.values(allModules).find(m => /\boShapeX\b/i.test(m.portStr) && /\b(iPushUp|iUp|iBtnUp)\b/i.test(m.portStr));
+
+  if (!patMod || !timMod) {
+    throw new Error("Could not find video_timings / video_pattern modules. Found: " + Object.keys(allModules).join(", "));
+  }
+
+  const patHPort = /\bi_CountH\b/.test(patMod.portStr) ? "i_CountH" : (/\biCountH\b/.test(patMod.portStr) ? "iCountH" : "oCountH");
+  const patVPort = /\bi_CountV\b/.test(patMod.portStr) ? "i_CountV" : (/\biCountV\b/.test(patMod.portStr) ? "iCountV" : "oCountV");
+  const patRedPort = /\boRed\b/.test(patMod.portStr) ? "oRed" : "oR";
+  const patGreenPort = /\boGreen\b/.test(patMod.portStr) ? "oGreen" : "oG";
+  const patBluePort = /\boBlue\b/.test(patMod.portStr) ? "oBlue" : "oB";
+  const patActPort = /\boActive\b/.test(patMod.portStr) ? "oActive" : (/\boVDE\b/.test(patMod.portStr) ? "oVDE" : "oDE");
+
+  const hasGame = /\biShape1X\b/.test(patMod.portStr) && !!fsmMod;
+  const hasMap = /\biMap\b/.test(patMod.portStr) && !!allModules["terrain_generator"];
+  const hasBvis = /\biBullet1Visible\b/.test(patMod.portStr);
+  const hasHit = /\biHit1\b/.test(patMod.portStr);
+
+  log(`Modules found: ${Object.keys(allModules).join(", ")}`);
+  log(`Timings: ${timMod.name} | Pattern: ${patMod.name}`);
+  if (bdDesign) log("Using Block Design (.bd) netlist wiring!");
+  else log(`Mode: ${hasGame ? `Lab 5 Tank Game (2x ${fsmMod.name})` : "Video Pattern"}`);
+  if (hasMap) log("Detected: procedural terrain_generator");
+  if (hasHit) log("Detected: hit detection & blinking");
+
+  function instantiate(modName, overrides = {}) {
+    const meta = compileModule(allModules[modName], allModules, memData, overrides);
+    const state = { ...meta.env, ...meta.regs, ...meta.wires };
+    for (const m of meta.memInits) {
+      const data = memData[m.file];
+      if (data) {
+        state[m.target] = data.map(v => (m.isSigned && v >= 128 ? v - 256 : v));
+      }
+    }
+    const subs = {};
+    for (const si of meta.subInsts) {
+      subs[si.instName] = { meta: si, inst: instantiate(si.modType, si.pOverrides) };
+    }
+
+    const allVarNames = [...new Set([
+      ...Object.keys(meta.env),
+      ...Object.keys(meta.regs),
+      ...Object.keys(meta.wires).filter(k => !k.endsWith("__assign")),
+      ...meta.ports.map(p => p.name),
+    ])];
+
+    const helperFns = `
+      // clog2 and pack5_7 provided as globals/params
+    `;
+    const _clog2 = (n) => (n > 1 ? Math.ceil(Math.log2(n)) : 1);
+    const _pack5_7 = (h4, h3, h2, h1, h0) =>
+      ((((((h4 & 127) * 128 + (h3 & 127)) * 128 + (h2 & 127)) * 128 + (h1 & 127)) * 128) + (h0 & 127));
+
+    // Build comb() function
+    const unpack = allVarNames.map(n => `let ${n} = s.${n};`).join("\n");
+    const pack = allVarNames.map(n => `s.${n} = ${n};`).join("\n");
+    const fnDefs = Object.values(meta.funcs).join("\n");
+    const assignJS = meta.assigns.map(a => {
+      let rhs = verilogExprToJS(a.rhs, { arrays: meta.arrays, signedVars: meta.signedVars, widthMask: meta.widthMask });
+      return `${a.lhs} = ${rhs};`;
+    }).join("\n");
+
+    const subCombJS = meta.subInsts.map(si => {
+      const ins = si.conns.map(c => {
+        const val = evalConstExpr(c.sig, meta.env);
+        return `subs.${si.instName}.s.${c.port} = ${val !== null ? val : c.sig};`;
+      }).join("\n");
+      const outs = si.conns.map(c => {
+        const subPort = subs[si.instName].inst.meta.ports.find(p => p.name === c.port);
+        if (subPort && subPort.dir === "output" && c.sig) {
+          return `${c.sig} = subs.${si.instName}.s.${c.port};`;
+        }
+        return "";
+      }).join("\n");
+      return `${ins}\nsubs.${si.instName}.comb();\n${outs}`;
+    }).join("\n");
+
+    const combCode = `${fnDefs}\n${unpack}\n${assignJS}\n${subCombJS}\n${meta.combBlocks.join("\n")}\n${assignJS}\n${pack}`;
+    const combFn = new Function("s", "subs", "clog2", "pack5_7", combCode);
+
+    // Build seq() function
+    const nbSet = new Set();
+    for (const sb of meta.seqBlocks) sb.nbTargets.forEach(t => nbSet.add(t));
+    const nbDecl = [...nbSet].map(t => `let _n_${t} = s.${t};`).join("\n");
+    const nbCommit = [...nbSet].map(t => `s.${t} = _n_${t};`).join("\n");
+    const subSeqJS = meta.subInsts.map(si => {
+      const ins = si.conns.map(c => {
+        const val = evalConstExpr(c.sig, meta.env);
+        return `subs.${si.instName}.s.${c.port} = ${val !== null ? val : c.sig};`;
+      }).join("\n");
+      return `${ins}\nsubs.${si.instName}.seq();`;
+    }).join("\n");
+    const seqCode = `${fnDefs}\n${unpack}\n${nbDecl}\n${meta.seqBlocks.map(b => b.js).join("\n")}\n${pack}\n${nbCommit}\n${subSeqJS}`;
+    const seqFn = new Function("s", "subs", "clog2", "pack5_7", seqCode);
+
+    const subMap = {};
+    for (const [k, v] of Object.entries(subs)) subMap[k] = v.inst;
+
+    return {
+      meta, s: state, subs: subMap,
+      comb: () => combFn(state, subMap, _clog2, _pack5_7),
+      seq: () => seqFn(state, subMap, _clog2, _pack5_7),
+    };
+  }
+
+  // Build BD-driven instances & net connections if bdDesign is present
+  const bdInsts = {};
+  const bdConsts = {};
+  const bdConns = []; // { srcComp, srcPort, dstComp, dstPort }
+  const bdInputs = []; // { comp, port, bitIdx, isRst }
+  let u_tim, u_pat;
+
+  function mapInputBit(name) {
+    const n = name.toLowerCase();
+    if (/rst|reset/.test(n)) return { isRst: true };
+    const isP2 = /p2|player2|green|2/.test(n) && !/p1|player1|blue|1/.test(n);
+    const base = isP2 ? 5 : 0;
+    if (/up|^ipu$/.test(n)) return { bit: base + 0 };
+    if (/down|^ipd$/.test(n)) return { bit: base + 1 };
+    if (/left|^ipl$/.test(n)) return { bit: base + 2 };
+    if (/right|^ipr$/.test(n)) return { bit: base + 3 };
+    if (/shoot|fire/.test(n)) return { bit: base + 4 };
+    return null;
+  }
+
+  if (bdDesign) {
+    for (const [cname, cdef] of Object.entries(bdDesign.components)) {
+      const refName = cdef.reference_info && cdef.reference_info.ref_name;
+      if (refName && allModules[refName] && !/video_decoder/i.test(refName)) {
+        const overrides = {};
+        if (cdef.parameters) {
+          for (const [pk, pv] of Object.entries(cdef.parameters)) {
+            if (pv && pv.value !== undefined) {
+              const num = Number(pv.value);
+              if (!Number.isNaN(num)) overrides[pk] = num;
+            }
+          }
+        }
+        bdInsts[cname] = instantiate(refName, overrides);
+        if (refName === timMod.name) u_tim = bdInsts[cname];
+        if (refName === patMod.name) u_pat = bdInsts[cname];
+      } else if (cdef.vlnv && cdef.vlnv.includes("xlconstant")) {
+        const valStr = cdef.parameters && cdef.parameters.CONST_VAL && cdef.parameters.CONST_VAL.value;
+        bdConsts[cname] = valStr !== undefined ? Number(valStr) : 1;
+      }
+    }
+    for (const net of Object.values(bdDesign.nets)) {
+      const ports = net.ports || [];
+      let driver = null;
+      let constVal = null;
+      const sinks = [];
+      for (const pstr of ports) {
+        if (pstr.includes("/")) {
+          const [comp, port] = pstr.split("/");
+          if (comp in bdConsts) constVal = bdConsts[comp];
+          else if (comp in bdInsts) {
+            const pmeta = bdInsts[comp].meta.ports.find(p => p.name === port);
+            if (pmeta && pmeta.dir === "output") driver = { comp, port };
+            else sinks.push({ comp, port });
+          } else {
+            // e.g. video_decoder_0/oP2Up -> treat as virtual keyboard input!
+            const mapped = mapInputBit(port);
+            if (mapped) driver = { virtualInput: mapped };
+          }
+        } else {
+          // Top-level port (e.g. iRst, iPushUp)
+          const mapped = mapInputBit(pstr);
+          if (mapped) driver = { virtualInput: mapped };
+        }
+      }
+      if (constVal !== null) {
+        for (const sk of sinks) bdInsts[sk.comp].s[sk.port] = constVal;
+      } else if (driver && driver.virtualInput) {
+        for (const sk of sinks) bdInputs.push({ comp: sk.comp, port: sk.port, ...driver.virtualInput });
+      } else if (driver) {
+        for (const sk of sinks) {
+          if (sk.comp === u_pat?.meta?.name && (sk.port === patHPort || sk.port === patVPort)) continue;
+          bdConns.push({ srcComp: driver.comp, srcPort: driver.port, dstComp: sk.comp, dstPort: sk.port });
+        }
+      }
+    }
+  }
+
+  if (!u_tim) u_tim = instantiate(timMod.name);
+  if (!u_pat) u_pat = instantiate(patMod.name);
+  // Jasper's Video_pattern has an unconnected `input [1:0] State` that draws black unless State == 2
+  if (u_pat.meta.ports.some(p => p.name === "State" && p.dir === "input")) {
+    const isDriven = bdConns.some(c => bdInsts[c.dstComp] === u_pat && c.dstPort === "State");
+    if (!isDriven) u_pat.s.State = 2;
+  }
+  // Identify any post-processing overlay module (like Ward's CircleOverlay) downstream of u_pat
+  let u_out = u_pat;
+  const pixelMods = [u_pat];
+  if (bdDesign) {
+    const ovConn = bdConns.find(c => bdInsts[c.srcComp] === u_pat && /^o(Red|R)$/i.test(c.srcPort));
+    if (ovConn) {
+      u_out = bdInsts[ovConn.dstComp];
+      pixelMods.push(u_out);
+    }
+  }
+  const u_p1 = !bdDesign && hasGame ? instantiate(fsmMod.name, { start_x: 120 }) : null;
+  const u_p2 = !bdDesign && hasGame ? instantiate(fsmMod.name, { start_x: 480 }) : null;
+  const u_ter = !bdDesign && hasMap ? instantiate("terrain_generator") : null;
+
+  const W = u_tim.meta.env.WIDTH || 640;
+  const H = u_tim.meta.env.HEIGHT || 480;
+  const HTOT = u_tim.meta.env.H_TOT || 800;
+  const VTOT = u_tim.meta.env.V_TOT || 525;
+
+  // Reset for 5 cycles
+  function resetAll() {
+    for (let i = 0; i < 5; i++) {
+      stepFrame(1, 0, null);
+    }
+  }
+
+  function stepFrame(rst, btns, rgbaOut) {
+    if (bdDesign && Object.keys(bdInsts).length > 0) {
+      // Single-player fallback: if no P2 inputs exist in BD, allow Arrow keys (bits 5..9) to drive P1 (bits 0..4) too
+      const hasP2Inputs = bdInputs.some(inp => !inp.isRst && inp.bit >= 5);
+      const effectiveBtns = hasP2Inputs ? btns : ((btns & 31) | ((btns >> 5) & 31));
+      // Drive virtual inputs (buttons + reset)
+      for (const inp of bdInputs) {
+        bdInsts[inp.comp].s[inp.port] = inp.isRst ? rst : ((effectiveBtns >> inp.bit) & 1);
+      }
+      const walkSubs = (inst, fn) => {
+        fn(inst);
+        for (const sub of Object.values(inst.subs)) walkSubs(sub, fn);
+      };
+      // Fast-forward debouncers (both Nandland r_State and Ward's o_Switch/r_Count)
+      for (const inst of Object.values(bdInsts)) {
+        if (pixelMods.includes(inst) || inst === u_tim) continue;
+        walkSubs(inst, (sub) => {
+          if ("i_Switch" in sub.s) {
+            if ("r_State" in sub.s) sub.s.r_State = sub.s.i_Switch;
+            if ("o_Switch" in sub.s) sub.s.o_Switch = sub.s.i_Switch;
+            if ("r_Sync1" in sub.s) sub.s.r_Sync1 = sub.s.i_Switch;
+            if ("r_Sync2" in sub.s) sub.s.r_Sync2 = sub.s.i_Switch;
+            if ("r_Count" in sub.s) sub.s.r_Count = 0;
+          }
+        });
+      }
+      const syncConns = () => {
+        for (const c of bdConns) {
+          if (pixelMods.includes(bdInsts[c.dstComp]) && /^([io]_?Count[HV])$/i.test(c.dstPort)) continue;
+          bdInsts[c.dstComp].s[c.dstPort] = bdInsts[c.srcComp].s[c.srcPort];
+        }
+      };
+      // Step 2 cycles (so debouncers propagate) + 1 frame/timer pulse on game/FSM modules
+      for (let step = 0; step < 3; step++) {
+        if (step === 2) {
+          for (const inst of Object.values(bdInsts)) {
+            if (pixelMods.includes(inst) || inst === u_tim) continue;
+            walkSubs(inst, (sub) => {
+              if ("r_CntCurr" in sub.s) {
+                const lim = sub.s.LIM || (HTOT * VTOT);
+                sub.s.r_CntCurr = lim - 1;
+              }
+            });
+          }
+        }
+        syncConns();
+        for (const inst of Object.values(bdInsts)) {
+          if (pixelMods.includes(inst) || inst === u_tim) continue;
+          inst.comb();
+        }
+        syncConns();
+        for (const inst of Object.values(bdInsts)) {
+          if (pixelMods.includes(inst) || inst === u_tim) continue;
+          inst.seq();
+          inst.comb();
+        }
+      }
+      for (const inst of Object.values(bdInsts)) {
+        if (pixelMods.includes(inst) || inst === u_tim) continue;
+        walkSubs(inst, (sub) => {
+          if ("r_CntCurr" in sub.s) sub.s.r_CntCurr = 0;
+        });
+      }
+      syncConns();
+    } else {
+      if (u_ter) {
+        u_ter.s.iRst = rst;
+        u_ter.comb();
+        u_ter.seq();
+      }
+      if (hasGame) {
+      // Fast-path Debounce_Switch + timer_1s across 1 frame (HTOT * VTOT cycles)
+      // Step 260,000 cycles? No: run shapeFSM for 1 frame cleanly!
+      u_p1.s.iRst = rst; u_p1.s.iShapeSize = 30;
+      u_p2.s.iRst = rst; u_p2.s.iShapeSize = 30;
+      u_p1.s.iPushUp = (btns >> 0) & 1; u_p1.s.iPushDown = (btns >> 1) & 1;
+      u_p1.s.iPushLeft = (btns >> 2) & 1; u_p1.s.iPushRight = (btns >> 3) & 1;
+      u_p1.s.iPushShoot = (btns >> 4) & 1;
+      u_p2.s.iPushUp = (btns >> 5) & 1; u_p2.s.iPushDown = (btns >> 6) & 1;
+      u_p2.s.iPushLeft = (btns >> 7) & 1; u_p2.s.iPushRight = (btns >> 8) & 1;
+      u_p2.s.iPushShoot = (btns >> 9) & 1;
+
+      if (hasMap) {
+        u_p1.s.iMap = u_ter.s.oMap;
+        u_p2.s.iMap = u_ter.s.oMap;
+      }
+      if (hasHit) {
+        u_p1.s.iEnemyX = u_p2.s.oShapeX; u_p1.s.iEnemyY = u_p2.s.oShapeY;
+        u_p2.s.iEnemyX = u_p1.s.oShapeX; u_p2.s.iEnemyY = u_p1.s.oShapeY;
+      }
+
+      // Fast-forward debouncers & frame timer so 1 browser frame == 1 hardware frame
+      for (const p of [u_p1, u_p2]) {
+        for (const d of ["deb_up", "deb_down", "deb_left", "deb_right", "deb_shoot"]) {
+          if (p.subs[d]) {
+            const sw = d === "deb_up" ? p.s.iPushUp : d === "deb_down" ? p.s.iPushDown :
+                       d === "deb_left" ? p.s.iPushLeft : d === "deb_right" ? p.s.iPushRight : p.s.iPushShoot;
+            p.subs[d].s.r_State = sw;
+            p.subs[d].s.r_Count = 0;
+          }
+        }
+        // Step FSM combinational + 1 clock before frame pulse (so button transitions happen)
+        p.comb(); p.seq(); p.comb(); p.seq();
+        // Trigger wFramePulse for 1 cycle
+        if (p.subs.timer_inst && p.subs.timer_inst.subs.counter_inst) {
+          const lim = p.subs.timer_inst.subs.counter_inst.s.LIM || (HTOT * VTOT);
+          p.subs.timer_inst.subs.counter_inst.s.r_CntCurr = lim - 1;
+        }
+        p.comb();
+        p.seq();
+        if (p.subs.timer_inst && p.subs.timer_inst.subs.counter_inst) {
+          p.subs.timer_inst.subs.counter_inst.s.r_CntCurr = 0;
+        }
+        p.comb();
+      }
+
+      u_pat.s.iShapeSize = 30;
+      u_pat.s.iShape1X = u_p1.s.oShapeX; u_pat.s.iShape1Y = u_p1.s.oShapeY;
+      u_pat.s.iTurret1X = u_p1.s.oTurretX; u_pat.s.iTurret1Y = u_p1.s.oTurretY;
+      u_pat.s.iBullet1X = u_p1.s.oBulletX; u_pat.s.iBullet1Y = u_p1.s.oBulletY;
+      u_pat.s.iShape2X = u_p2.s.oShapeX; u_pat.s.iShape2Y = u_p2.s.oShapeY;
+      u_pat.s.iTurret2X = u_p2.s.oTurretX; u_pat.s.iTurret2Y = u_p2.s.oTurretY;
+      u_pat.s.iBullet2X = u_p2.s.oBulletX; u_pat.s.iBullet2Y = u_p2.s.oBulletY;
+      if (hasMap) u_pat.s.iMap = u_ter.s.oMap;
+      if (hasBvis) {
+        u_pat.s.iBullet1Visible = u_p1.s.oBulletVisible;
+        u_pat.s.iBullet2Visible = u_p2.s.oBulletVisible;
+      }
+      if (hasHit) {
+        u_pat.s.iHit1 = u_p2.s.oHit;
+        u_pat.s.iHit2 = u_p1.s.oHit;
+      }
+    }
+    } // end non-bdDesign
+
+    if (!rgbaOut) return;
+
+    // Fast-forward blink timers by 1 frame (HTOT*VTOT cycles) for accurate 60 Hz blink speed
+    if (hasHit) {
+      u_pat.s.iRst = rst;
+      u_pat.comb();
+      u_pat.seq();
+      if (u_pat.s.blinkTimer1 > HTOT * VTOT) u_pat.s.blinkTimer1 -= HTOT * VTOT;
+      else if (u_pat.s.blinkTimer1 > 0 && !u_pat.s.iHit1) u_pat.s.blinkTimer1 = 0;
+      if (u_pat.s.blinkTimer2 > HTOT * VTOT) u_pat.s.blinkTimer2 -= HTOT * VTOT;
+      else if (u_pat.s.blinkTimer2 > 0 && !u_pat.s.iHit2) u_pat.s.blinkTimer2 = 0;
+      u_pat.s.iHit1 = 0;
+      u_pat.s.iHit2 = 0;
+    }
+
+    // Rasterize 640x480 active area directly through pixelMods
+    const bt1 = u_pat.s.blinkTimer1, bt2 = u_pat.s.blinkTimer2;
+    for (const pm of pixelMods) {
+      if ("iRst" in pm.s) pm.s.iRst = rst;
+      if ("Rst" in pm.s) pm.s.Rst = rst;
+    }
+    const outRedPort = /\boRed\b/.test(u_out.meta.ports.map(p=>p.name).join(" ")) ? "oRed" : patRedPort;
+    const outGreenPort = /\boGreen\b/.test(u_out.meta.ports.map(p=>p.name).join(" ")) ? "oGreen" : patGreenPort;
+    const outBluePort = /\boBlue\b/.test(u_out.meta.ports.map(p=>p.name).join(" ")) ? "oBlue" : patBluePort;
+    const ovHasOverlay = u_out !== u_pat;
+    const ovHPort = ovHasOverlay ? (u_out.meta.ports.find(p => /CountH/i.test(p.name))?.name || "") : "";
+    const ovVPort = ovHasOverlay ? (u_out.meta.ports.find(p => /CountV/i.test(p.name))?.name || "") : "";
+    let idx = 0;
+    for (let y = 0; y < H; y++) {
+      u_pat.s[patVPort] = y;
+      if (ovVPort) u_out.s[ovVPort] = y;
+      for (let x = 0; x < W; x++) {
+        u_pat.s[patHPort] = x;
+        u_pat.comb();
+        u_pat.seq();
+        u_pat.comb();
+        if (ovHasOverlay) {
+          if (ovHPort) u_out.s[ovHPort] = x;
+          u_out.s.iRed = u_pat.s[patRedPort];
+          u_out.s.iGreen = u_pat.s[patGreenPort];
+          u_out.s.iBlue = u_pat.s[patBluePort];
+          u_out.comb();
+          u_out.seq();
+          u_out.comb();
+        }
+        if (hasHit) { u_pat.s.blinkTimer1 = bt1; u_pat.s.blinkTimer2 = bt2; }
+        if (u_pat.s[patActPort]) {
+          rgbaOut[idx++] = u_out.s[outRedPort];
+          rgbaOut[idx++] = u_out.s[outGreenPort];
+          rgbaOut[idx++] = u_out.s[outBluePort];
+          rgbaOut[idx++] = 255;
+        } else {
+          rgbaOut[idx++] = 0;
+          rgbaOut[idx++] = 0;
+          rgbaOut[idx++] = 0;
+          rgbaOut[idx++] = 255;
+        }
+      }
+    }
+    // Trigger end-of-frame pixel (W, H) so newFrame/FrameCount pulses fire for CounterFrames
+    u_pat.s[patHPort] = W;
+    u_pat.s[patVPort] = H;
+    u_pat.comb();
+    u_pat.seq();
+    u_pat.comb();
+  }
+
+  resetAll();
+  return { W, H, stepFrame, resetAll };
+}
+
+// --- 5. GitHub & Local Folder Loaders ---
+
+function parseGitHubUrl(urlStr) {
+  const m = urlStr.trim().match(/github\.com\/([^/]+)\/([^/#?]+)/i);
+  if (!m) throw new Error("Invalid GitHub URL. Expected https://github.com/owner/repo");
+  return { owner: m[1], repo: m[2].replace(/\.git$/, "") };
+}
+
+function isNeededGameFile(pathStr) {
+  const p = pathStr.replace(/\\/g, "/");
+  if (/\.bd$/i.test(p) && /sources_1\/bd\/[^/]+\/[^/]+\.bd$/i.test(p)) return true;
+  if (!/\.(v|sv|mem|hex)$/i.test(p)) return false;
+  // Skip Vivado generated, IP, sim, and wrapper files
+  if (/(\.gen|\.runs|\.cache|\.ip_user_files|\/bd\/|\/ip\/|\/ipshared\/|\/sim_1\/|_TB|_tb|testbench|wrapper\.v$|dvi2rgb|rgb2dvi|clk_wiz|ila_|xlconstant|xlconcat)/i.test(p)) {
+    return false;
+  }
+  return true;
+}
+
+function filterToGameTree(paths) {
+  const candidates = paths.filter(isNeededGameFile);
+  // Prefer Combined_Game/...sources_1/ (Ward), then Game/...sources_1/ (Jasper), then any sources_1/
+  const inCombined = candidates.filter(p => /(^|\/)Combined_Game\/.*sources_1\//i.test(p));
+  if (inCombined.length > 0) return inCombined;
+  const inGameSources1 = candidates.filter(p => /(^|\/)Game\/.*sources_1\//i.test(p));
+  if (inGameSources1.length > 0) return inGameSources1;
+  const inSources1 = candidates.filter(p => /sources_1\//i.test(p));
+  return inSources1.length > 0 ? inSources1 : candidates;
+}
+
+async function fetchBranches(urlStr) {
+  const { owner, repo } = parseGitHubUrl(urlStr);
+  const resp = await fetch(`https://api.github.com/repos/${owner}/${repo}/branches?per_page=100`);
+  if (!resp.ok) throw new Error(`Could not fetch branches (${resp.status})`);
+  const data = await resp.json();
+  return data.map(b => b.name);
+}
+
+async function fetchGitHubRepo(urlStr, branch) {
+  const { owner, repo } = parseGitHubUrl(urlStr);
+  clearLog(`Fetching ${owner}/${repo} (${branch})...`);
+
+  const treeUrl = `https://api.github.com/repos/${owner}/${repo}/git/trees/${encodeURIComponent(branch)}?recursive=1`;
+  const resp = await fetch(treeUrl);
+  if (!resp.ok) throw new Error(`GitHub API error ${resp.status}: ${await resp.text()}`);
+  const data = await resp.json();
+
+  const allPaths = (data.tree || []).filter(item => item.type === "blob").map(item => item.path);
+  const neededPaths = filterToGameTree(allPaths);
+  if (neededPaths.length === 0) throw new Error("No game .v / .mem files found in repository.");
+  log(`Selected ${neededPaths.length} game files (skipped ${allPaths.length - neededPaths.length} non-game files). Downloading...`);
+
+  const files = {}, memFiles = {}, bdFiles = {};
+  await Promise.all(neededPaths.map(async path => {
+    const rawUrl = `https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(branch)}/${path}`;
+    const r = await fetch(rawUrl);
+    if (!r.ok) throw new Error(`Failed to fetch ${path}`);
+    const txt = await r.text();
+    if (/\.(mem|hex)$/i.test(path)) memFiles[path] = txt;
+    else if (/\.bd$/i.test(path)) bdFiles[path] = txt;
+    else files[path] = txt;
+  }));
+  return { files, memFiles, bdFiles };
+}
+
+async function readLocalFiles(fileList) {
+  const all = [];
+  const byPath = {};
+  for (const f of fileList) {
+    const p = (f.webkitRelativePath || f.name).replace(/\\/g, "/");
+    all.push(p);
+    byPath[p] = f;
+  }
+  const needed = filterToGameTree(all);
+  const files = {}, memFiles = {}, bdFiles = {};
+  for (const p of needed) {
+    const txt = await byPath[p].text();
+    if (/\.(mem|hex)$/i.test(p)) memFiles[p] = txt;
+    else if (/\.bd$/i.test(p)) bdFiles[p] = txt;
+    else files[p] = txt;
+  }
+  return { files, memFiles, bdFiles };
+}
+
+// --- 6. Canvas & Keyboard Loop ---
+
+let sim = null;
+let animId = null;
+let paused = false;
+const keysDown = new Set();
+const canvas = document.getElementById("screen");
+const ctx2d = canvas.getContext("2d");
+const lockBadge = document.getElementById("lockBadge");
+const fpsText = document.getElementById("fpsText");
+const resetBtn = document.getElementById("resetBtn");
+const pauseBtn = document.getElementById("pauseBtn");
+
+function startEmulator({ files, memFiles, bdFiles }) {
+  if (animId) cancelAnimationFrame(animId);
+  paused = false;
+  pauseBtn.textContent = "Pause";
+  try {
+    sim = createSimulator(files, memFiles, bdFiles || {});
+    canvas.width = sim.W;
+    canvas.height = sim.H;
+    const imgData = ctx2d.createImageData(sim.W, sim.H);
+    lockBadge.textContent = `LOCK ${sim.W}x${sim.H}`;
+    lockBadge.className = "badge ok";
+    resetBtn.disabled = false;
+    pauseBtn.disabled = false;
+
+    let frames = 0, lastT = performance.now();
+    function tick(now) {
+      if (!paused) {
+        let btns = 0;
+        if (keysDown.has("KeyZ") || keysDown.has("KeyW")) btns |= (1 << 0);
+        if (keysDown.has("KeyS")) btns |= (1 << 1);
+        if (keysDown.has("KeyQ") || keysDown.has("KeyA")) btns |= (1 << 2);
+        if (keysDown.has("KeyD")) btns |= (1 << 3);
+        if (keysDown.has("Space")) btns |= (1 << 4);
+        if (keysDown.has("ArrowUp")) btns |= (1 << 5);
+        if (keysDown.has("ArrowDown")) btns |= (1 << 6);
+        if (keysDown.has("ArrowLeft")) btns |= (1 << 7);
+        if (keysDown.has("ArrowRight")) btns |= (1 << 8);
+        if (keysDown.has("ControlRight") || keysDown.has("Enter")) btns |= (1 << 9);
+        const rst = keysDown.has("KeyR") ? 1 : 0;
+
+        sim.stepFrame(rst, btns, imgData.data);
+        ctx2d.putImageData(imgData, 0, 0);
+        frames++;
+        if (now - lastT >= 500) {
+          fpsText.textContent = `${((frames * 1000) / (now - lastT)).toFixed(1)} fps`;
+          frames = 0;
+          lastT = now;
+        }
+      }
+      animId = requestAnimationFrame(tick);
+    }
+    animId = requestAnimationFrame(tick);
+    log("Emulator running!");
+  } catch (err) {
+    lockBadge.textContent = "ERROR";
+    lockBadge.className = "badge err";
+    log("ERROR: " + err.message);
+  }
+}
+
+window.addEventListener("keydown", (e) => {
+  if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+  if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+    e.preventDefault();
+  }
+  keysDown.add(e.code);
+});
+window.addEventListener("keyup", (e) => keysDown.delete(e.code));
+
+const startScreen = document.getElementById("startScreen");
+const branchScreen = document.getElementById("branchScreen");
+const loadingScreen = document.getElementById("loadingScreen");
+const gameScreen = document.getElementById("gameScreen");
+const loadingMsg = document.getElementById("loadingMsg");
+const startError = document.getElementById("startError");
+const branchList = document.getElementById("branchList");
+const branchRepoTitle = document.getElementById("branchRepoTitle");
+
+function showScreen(name) {
+  startScreen.classList.toggle("hidden", name !== "start");
+  branchScreen.classList.toggle("hidden", name !== "branch");
+  loadingScreen.classList.toggle("hidden", name !== "loading");
+  gameScreen.classList.toggle("hidden", name !== "game");
+}
+
+async function runWithLoading(label, loaderFn) {
+  startError.classList.add("hidden");
+  loadingMsg.textContent = label;
+  showScreen("loading");
+  await new Promise(r => setTimeout(r, 30)); // let browser paint loading screen
+  try {
+    const res = await loaderFn();
+    loadingMsg.textContent = "Compiling Verilog RTL to JS...";
+    await new Promise(r => setTimeout(r, 20));
+    startEmulator(res);
+    showScreen("game");
+  } catch (err) {
+    showScreen("start");
+    startError.textContent = err.message;
+    startError.classList.remove("hidden");
+  }
+}
+
+async function openBranchPicker(urlStr) {
+  startError.classList.add("hidden");
+  loadingMsg.textContent = `Fetching branches for ${urlStr.replace(/^https?:\/\/github\.com\//i, "")}...`;
+  showScreen("loading");
+  try {
+    const branches = await fetchBranches(urlStr);
+    const shortName = urlStr.replace(/^https?:\/\/github\.com\//i, "").replace(/\.git$/, "");
+    branchRepoTitle.textContent = shortName;
+    branchList.innerHTML = "";
+    for (const b of branches) {
+      const btn = document.createElement("button");
+      btn.className = b === "main" || b === "master" ? "primary" : "";
+      btn.textContent = b;
+      btn.addEventListener("click", () => {
+        document.getElementById("gameTitle").textContent = `${shortName} (${b})`;
+        runWithLoading(`Fetching ${shortName} (${b})...`, () => fetchGitHubRepo(urlStr, b));
+      });
+      branchList.appendChild(btn);
+    }
+    showScreen("branch");
+  } catch (err) {
+    showScreen("start");
+    startError.textContent = err.message;
+    startError.classList.remove("hidden");
+  }
+}
+
+document.getElementById("toggleCustomBtn").addEventListener("click", () => {
+  document.getElementById("customBox").classList.toggle("hidden");
+});
+
+document.getElementById("loadDefaultBtn").addEventListener("click", () => {
+  openBranchPicker("https://github.com/IntelCoreI6/Labo_5_assignment");
+});
+
+document.getElementById("loadJappieBtn").addEventListener("click", () => {
+  openBranchPicker("https://github.com/jappie-33/DDC-game");
+});
+
+document.getElementById("loadGitHubBtn").addEventListener("click", () => {
+  openBranchPicker(document.getElementById("repoUrl").value);
+});
+
+document.getElementById("branchBackBtn").addEventListener("click", () => showScreen("start"));
+
+document.getElementById("folderInput").addEventListener("change", (e) => {
+  if (!e.target.files.length) return;
+  document.getElementById("gameTitle").textContent = "Local Project";
+  runWithLoading(`Reading ${e.target.files.length} local files...`, () => readLocalFiles(e.target.files));
+});
+
+document.getElementById("backBtn").addEventListener("click", () => {
+  if (animId) cancelAnimationFrame(animId);
+  showScreen("start");
+});
+
+resetBtn.addEventListener("click", () => { if (sim) sim.resetAll(); });
+pauseBtn.addEventListener("click", () => {
+  paused = !paused;
+  pauseBtn.textContent = paused ? "Resume" : "Pause";
+});
+</script>
+</body>
+</html>
